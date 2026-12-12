@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from app.currency_utils import to_cents
+from app.currency_utils import as_money, to_cents
 from app.db import get_group, insert_expense, list_expenses
 from app.exceptions import swallow
 from app.models import expense_payload
@@ -11,26 +11,33 @@ from app.settlement_engine import settle
 router = APIRouter()
 
 
-def _check_expense(payload, members):
-    if not isinstance(payload, dict):
-        raise ValueError("body")
+def _check_payer(payload, members):
     payer = payload.get("payer")
-    if not isinstance(payer, str) or not payer.strip():
+    if not isinstance(payer, str) or not payer.strip() or payer not in members:
         raise ValueError("payer")
-    if payer not in members:
-        raise ValueError("payer")
-    raw_amount = payload.get("amount")
-    amount_cents = to_cents(raw_amount)
+    return payer
+
+
+def _check_amount(payload):
+    amount_cents = to_cents(payload.get("amount"))
     if amount_cents <= 0:
         raise ValueError("amount")
+    return as_money(amount_cents)
+
+
+def _check_description(payload):
     description = payload.get("description")
     if description is None:
-        description = ""
+        return ""
     if not isinstance(description, str):
         raise ValueError("description")
+    return description
+
+
+def _check_participants(payload, members):
     chosen = payload.get("participants")
     if chosen is None:
-        chosen = list(members)
+        return list(members)
     if not isinstance(chosen, list) or len(chosen) == 0:
         raise ValueError("participants")
     cleaned = []
@@ -40,8 +47,17 @@ def _check_expense(payload, members):
         if person in cleaned:
             raise ValueError("duplicate")
         cleaned.append(person)
-    amount = f"{amount_cents // 100}.{amount_cents % 100:02d}"
-    return payer, amount, description, cleaned
+    return cleaned
+
+
+def _check_expense(payload, members):
+    if not isinstance(payload, dict):
+        raise ValueError("body")
+    payer = _check_payer(payload, members)
+    amount = _check_amount(payload)
+    description = _check_description(payload)
+    participants = _check_participants(payload, members)
+    return payer, amount, description, participants
 
 
 @router.post("/groups/{group_id}/expenses")
