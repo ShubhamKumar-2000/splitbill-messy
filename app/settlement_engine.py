@@ -1,19 +1,22 @@
 from app.currency_utils import as_money, to_cents
+from app.models import transfer_payload
 
 
 def split_cents(amount_cents, participants):
-    whole_rupees, paise = divmod(amount_cents, 100)
-    base_rupees, extra_rupees = divmod(whole_rupees, len(participants))
-    base_paise, extra_paise = divmod(paise, len(participants))
-    shares = []
-    for index in range(len(participants)):
-        cents = base_rupees * 100 + base_paise
-        if index < extra_rupees:
-            cents += 100
-        if index < extra_paise:
-            cents += 1
-        shares.append(cents)
-    return shares
+    if not participants:
+        raise ValueError("participants")
+    count = len(participants)
+    if amount_cents % 100 == 0:
+        base_rupees, extra_rupees = divmod(amount_cents // 100, count)
+        return [
+            (base_rupees + (1 if index < extra_rupees else 0)) * 100
+            for index in range(count)
+        ]
+    base_cents, extra_cents = divmod(amount_cents, count)
+    return [
+        base_cents + (1 if index < extra_cents else 0)
+        for index in range(count)
+    ]
 
 
 def balances_for(expenses, members):
@@ -39,7 +42,7 @@ def settle(expenses, members):
         owed, debtor = debtors[i]
         due, creditor = creditors[j]
         paid = min(owed, due)
-        transfers.append({"from": debtor, "to": creditor, "amount": as_money(paid)})
+        transfers.append(transfer_payload(debtor, creditor, as_money(paid)))
         owed -= paid
         due -= paid
         debtors[i] = (owed, debtor)

@@ -1,10 +1,13 @@
-import os
 import sqlite3
+
+from app.config import database_path
+
+_SQLITE_INT_MIN = -(1 << 63)
+_SQLITE_INT_MAX = (1 << 63) - 1
 
 
 def get_conn():
-    path = os.getenv("SPLITBILL_DB", os.getenv("DB_PATH", "splitbill.db"))
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(database_path())
     conn.row_factory = sqlite3.Row
     conn.execute(
         """CREATE TABLE IF NOT EXISTS groups (
@@ -54,6 +57,8 @@ def insert_group(name, participants):
 
 
 def get_group(group_id):
+    if group_id < _SQLITE_INT_MIN or group_id > _SQLITE_INT_MAX:
+        return None
     conn = get_conn()
     try:
         row = conn.execute("SELECT id, name FROM groups WHERE id = ?", (group_id,)).fetchone()

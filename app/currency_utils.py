@@ -22,9 +22,11 @@ def round_rupees(value):
 
 
 def as_money(value):
+    if isinstance(value, bool):
+        raise TypeError("amount")
     if isinstance(value, str):
-        return f"{round_rupees(value):.2f}"
-    if isinstance(value, int):
+        cents = to_cents(value)
+    elif isinstance(value, int):
         cents = value
     else:
         cents = int(round(value * 100))
